@@ -1,0 +1,20 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"
+  language:
+    strict-casts: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    # Keep the spec §7.1 "no junk drawer" principle visible in code.
+    avoid_print: true
+    prefer_single_quotes: true
+    require_trailing_commas: true
+    sort_child_properties_last: true
+    use_super_parameters: true
+    # Spec §7.1: no interfaces unless there are two implementations.
+    avoid_redundant_argument_values: false

@@ -1,12 +1,10 @@
 // notepad_app — settings page.
 //
 // Spec §7.2:   features/settings/widgets/settings_page.dart.
-// Spec §13 M1: "Basic theme: one light, one dark, no customization yet."
-//
-// The page is intentionally minimal for M1: a theme-mode selector and an
-// "about" section pointing back to the spec. M3 will add backup / restore
-// triggers here (spec §8.1 L1); M2 will add font-family selection and
-// default text-direction preference (spec §13 M2 common tasks).
+// Spec §13 M1: light + dark theme.
+// Spec §13 M2: three themes (light/dark/sepia) + font selection from a
+//              curated list (Vazirmatn, Inter, JetBrains Mono, system default,
+//              and Auto-by-direction).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +18,7 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final editorFont = ref.watch(defaultEditorFontProvider);
     final theme = Theme.of(context);
 
     return ListView(
@@ -29,9 +28,9 @@ class SettingsPage extends ConsumerWidget {
         const SizedBox(height: 8),
         Card(
           child: Column(
-            children: ThemeMode.values
+            children: AppThemeMode.values
                 .map(
-                  (mode) => RadioListTile<ThemeMode>(
+                  (mode) => RadioListTile<AppThemeMode>(
                     value: mode,
                     groupValue: themeMode,
                     onChanged: (value) {
@@ -39,7 +38,30 @@ class SettingsPage extends ConsumerWidget {
                         ref.read(themeModeProvider.notifier).set(value);
                       }
                     },
-                    title: Text(_labelFor(mode)),
+                    title: Text(_labelForThemeMode(mode)),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text('Editor font', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(
+            children: EditorFontOption.all
+                .map(
+                  (option) => RadioListTile<EditorFontOption>(
+                    value: option,
+                    groupValue: editorFont,
+                    onChanged: (value) {
+                      if (value != null) {
+                        ref
+                            .read(defaultEditorFontProvider.notifier)
+                            .set(value);
+                      }
+                    },
+                    title: Text(option.label),
                   ),
                 )
                 .toList(),
@@ -54,7 +76,7 @@ class SettingsPage extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: const Text('notepad_app'),
-                subtitle: const Text('v0.1.0+1 · M1 Foundation'),
+                subtitle: const Text('v0.2.0+1 · M1 + M2'),
               ),
               ListTile(
                 leading: const Icon(Icons.description_outlined),
@@ -92,14 +114,10 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
-  static String _labelFor(ThemeMode mode) {
-    switch (mode) {
-      case ThemeMode.system:
-        return 'Follow system';
-      case ThemeMode.light:
-        return 'Light';
-      case ThemeMode.dark:
-        return 'Dark';
-    }
-  }
+  static String _labelForThemeMode(AppThemeMode mode) => switch (mode) {
+        AppThemeMode.system => 'Follow system',
+        AppThemeMode.light => 'Light',
+        AppThemeMode.dark => 'Dark',
+        AppThemeMode.sepia => 'Sepia',
+      };
 }

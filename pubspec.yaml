@@ -2,9 +2,10 @@ name: notepad_app
 description: >
   Cross-platform personal note-taking application for Android and Windows.
   Local-first, offline-only (v1). Built on Flutter + Drift (SQLite) + Riverpod + go_router.
-  Implements Milestone 1 (Foundation) of the technical specification v1.2.
+  Implements Milestones 1 (Foundation) and 2 (Writing Experience) of the
+  technical specification v1.2.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

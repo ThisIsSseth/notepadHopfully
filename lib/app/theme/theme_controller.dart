@@ -3,44 +3,67 @@
 // Spec §2.5:  Riverpod providers are the seam between presentation and state.
 // Spec §7.2:  app/theme/theme_controller.dart holds a Riverpod provider for
 //             theme state.
-// Spec §13 M1: "Basic theme: one light, one dark, no customization yet."
+// Spec §13 M1: light + dark theme.
+// Spec §13 M2: three themes — light, dark, sepia. ThemeMode (system/light/
+//              dark/sepia) replaces Flutter's built-in ThemeMode enum because
+//              Flutter's ThemeMode cannot represent sepia.
 //
 // Persistence: shared_preferences (spec §14) remembers the choice between
-// launches. The choice lives in `notepad_settings.pref_theme_mode`.
+// launches. The choice lives in `notepad.pref.app_theme_mode`.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _prefKey = 'notepad.pref.theme_mode';
+const _prefKey = 'notepad.pref.app_theme_mode';
 
-/// Reads the persisted theme mode on startup and exposes it as a Notifier so
-/// the UI can both read and toggle it.
-///
-/// Hand-written `Notifier` (spec §3.3: code generation is optional).
-final class ThemeModeNotifier extends Notifier<ThemeMode> {
+/// App-wide theme choice. Maps to (a) which ThemeData to pass as `theme` and
+/// `darkTheme` and (b) which ThemeMode to pass as `themeMode` to
+/// MaterialApp.router. See [AppThemeResolver].
+enum AppThemeMode {
+  system,
+  light,
+  dark,
+  sepia,
+}
+
+/// Read by app.dart to turn an [AppThemeMode] into the three values
+/// MaterialApp.router needs.
+class AppThemeResolver {
+  const AppThemeResolver._();
+
+  /// Maps AppThemeMode to Flutter's ThemeMode. Sepia forces "light" so the
+  /// `theme` (sepia) is used regardless of system theme.
+  static ThemeMode flutterMode(AppThemeMode mode) => switch (mode) {
+        AppThemeMode.system => ThemeMode.system,
+        AppThemeMode.light => ThemeMode.light,
+        AppThemeMode.dark => ThemeMode.dark,
+        AppThemeMode.sepia => ThemeMode.light,
+      };
+}
+
+final class ThemeModeNotifier extends Notifier<AppThemeMode> {
   SharedPreferences? _prefs;
 
   @override
-  ThemeMode build() {
+  AppThemeMode build() {
     _loadFromPrefs();
-    // Default while async load is in flight: follow the platform.
-    return ThemeMode.system;
+    return AppThemeMode.system;
   }
 
   Future<void> _loadFromPrefs() async {
     _prefs = await SharedPreferences.getInstance();
     final name = _prefs?.getString(_prefKey);
     if (name != null) {
-      final parsed = ThemeMode.values.firstWhere(
+      final parsed = AppThemeMode.values.firstWhere(
         (m) => m.name == name,
-        orElse: () => ThemeMode.system,
+        orElse: () => AppThemeMode.system,
       );
       state = parsed;
     }
   }
 
-  Future<void> set(ThemeMode mode) async {
+  Future<void> set(AppThemeMode mode) async {
     state = mode;
     _prefs ??= await SharedPreferences.getInstance();
     await _prefs!.setString(_prefKey, mode.name);
@@ -49,4 +72,4 @@ final class ThemeModeNotifier extends Notifier<ThemeMode> {
 
 /// Consumed by NotepadApp (lib/app/app.dart).
 final themeModeProvider =
-    NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
+    NotifierProvider<ThemeModeNotifier, AppThemeMode>(ThemeModeNotifier.new);

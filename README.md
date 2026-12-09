@@ -2,9 +2,9 @@
 
 Cross-platform personal note-taking application for **Android** and **Windows**, built from the technical specification `notepad-app-technical-specification-v1.2.md`.
 
-This checkout implements **Milestone 1: Application Foundation** of the spec (§13). Editor, attachments, search, backup, import/export, and synchronization are out of scope for this milestone and stubbed or absent.
+This checkout implements **Milestone 1 (Foundation)** and **Milestone 2 (Writing Experience)** of the spec (§13). Attachments, FTS5 search, backup/restore, Markdown export/import, revision history, and synchronization are out of scope for these milestones and stubbed or absent.
 
-> **Editor path (M2):** the project is wired for the **Markdown-first** fallback path described in spec §4.5. The default value of `Notes.content_format` is `'markdown'`. M2 will replace the placeholder editor with `flutter_markdown` + a `TextField` + a Markdown-syntax toolbar.
+> **Editor path (locked for v1):** the project uses the **Markdown-first** path described in spec §4.5. The canonical `Notes.content_format` is `'markdown'`; the editor is a `TextField` whose text is serialized via `NoteDao.updateContent`, with `flutter_markdown` rendering a live preview. The §4.4 Flutter Quill validation gate is documented as a recommended pre-release cross-platform test corpus rather than a separate prototype phase.
 
 ---
 
@@ -16,6 +16,7 @@ This checkout implements **Milestone 1: Application Foundation** of the spec (§
 | Local DB | SQLite via Drift | `drift` + `sqlite3_flutter_libs` |
 | State | Riverpod 3.x | `flutter_riverpod` |
 | Navigation | go_router | `go_router` |
+| Editor | Markdown-first: TextField + flutter_markdown | `flutter_markdown` |
 | Paths | `path_provider` + `path` | |
 | IDs | UUID v4 on every row | `uuid` |
 | Settings | Key-value store | `shared_preferences` |
@@ -131,16 +132,19 @@ lib/
 │   └── search/                     Not created yet (M3)
 ├── features/
 │   ├── folders/                    List + tile + providers (M1)
-│   ├── notes/                      List + tile + providers (M1)
+│   ├── notes/                      List + tile + providers (M1, tile shows body preview in M2)
 │   ├── editor/
 │   │   ├── widgets/
-│   │   │   └── note_editor_page.dart   Placeholder editor + autosave scaffold
+│   │   │   ├── note_editor_page.dart   AppBar + Shortcuts + RichTextEditor host (M1 → M2)
+│   │   │   ├── rich_text_editor.dart   Markdown-first editor + adaptive split/tab preview (M2)
+│   │   │   └── editor_toolbar.dart     Formatting buttons + RTL/LTR/Auto direction toggle (M2)
 │   │   ├── controllers/
-│   │   │   └── editor_controller.dart  Debounced title autosave (1500ms)
+│   │   │   ├── editor_controller.dart  Debounced title + body autosave, direction tracking (M1 → M2)
+│   │   │   └── markdown_ops.dart        Text manipulation for the toolbar (M2)
 │   │   └── providers/
 │   │       └── editor_providers.dart
 │   ├── search/                     Not created yet (M3)
-│   └── settings/                   Theme toggle + about (M1)
+│   └── settings/                   Theme (4-way incl. sepia) + editor font (M1 → M2)
 └── shared/
     └── widgets/
         ├── empty_state.dart
@@ -148,25 +152,30 @@ lib/
         └── platform_aware_scaffold.dart
 ```
 
-Directories for M2–M4 (`backup/`, `import_export/`, `search/`, `features/search/`, full `editor/widgets/rich_text_editor.dart` and `editor_toolbar.dart`) are not yet created. They will appear when those milestones start, exactly as positioned in spec §7.2.
+Directories for M3–M4 (`data/backup/`, `data/import_export/`, `data/search/`, `features/search/`, and the M3 attachment-button widget under `features/editor/widgets/`) are not yet created. They will appear when those milestones begin, exactly as positioned in spec §7.2.
 
 ---
 
-## What works in M1 (spec §13 exit criteria)
+## What works in M1 + M2 (spec §13 exit criteria)
 
 - Create folders and notes, navigate between them.
-- Switch between light and dark theme.
-- Soft delete with a 7-day undo window (delete sets `deleted_at`; older soft-deleted rows are pruned at startup).
-- Auto-save scaffolding on the editor page: the title field is debounced 1500 ms and persisted to SQLite on debounce fire. Body content is empty for M1 — the editor area is a placeholder for M2.
-- Stable UUID v4 on every folder and note insert (foundation for future backup manifests and cross-device identity — spec §2.2, §6.3).
+- Switch between system / light / dark / sepia themes.
+- Write Markdown-formatted notes with a full formatting toolbar (bold, italic, strikethrough, inline code, H1–H3, ordered/bullet/task lists, quote, code block, link, image syntax).
+- Live preview: split view (editor + preview side-by-side) on wide screens ≥900 px; Edit/Preview segmented toggle on narrow screens.
+- Per-note text direction (Auto / LTR / RTL) with Vazirmatn as the default Persian font.
+- Desktop keyboard shortcuts: Ctrl+B (bold), Ctrl+I (italic), Ctrl+S (force save). Ctrl+Z/Y undo/redo handled by Flutter's TextField natively.
+- Editor font preference (Auto / Vazirmatn / Inter / JetBrains Mono / System) persisted across launches.
+- Soft delete with a 7-day undo window.
+- Auto-save: title and body both debounce 1500 ms and persist to SQLite on debounce fire.
+- Stable UUID v4 on every folder and note insert.
 
 ## What does NOT work yet
 
-- Rich-text / Markdown editing (M2 — Markdown-first path).
-- Image attachments (M3).
+- Image attachments (M3 — the M2 toolbar image button inserts Markdown syntax with a placeholder URL; real image picking lands in M3).
 - FTS5 search (M3).
 - ZIP backup / restore (M3).
 - Markdown export / import + duplicate detection (M3–M4).
+- Revision history snapshot and restore (M3).
 - Cloud sync (explicitly out of v1 — spec §8.4, §16).
 
 See `IMPLEMENTATION_STATUS.md` for a per-section mapping.

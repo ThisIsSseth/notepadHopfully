@@ -1,21 +1,20 @@
 // notepad_app — editor page.
 //
-// Spec §7.2:   features/editor/widgets/note_editor_page.dart hosts the editor
-//              + toolbar. M1 hosts a placeholder body; M2 swaps in the
-//              Markdown-first editor (TextField + flutter_markdown + a
-//              toolbar that inserts Markdown syntax, per spec §4.5).
-// Spec §13 M1: "Auto-save scaffolding (debounce 1500ms, no editor content
-//              yet — title only)."
-// Spec §13 M1 exit criteria: "Notes have title-only content; editor is a
-//              placeholder."
+// Spec §7.2:    features/editor/widgets/note_editor_page.dart hosts the
+//               editor + toolbar.
+// Spec §13 M1:  Auto-save scaffolding (debounce 1500ms, title only) — done.
+// Spec §13 M2:  Rich Markdown-first editor with toolbar, per-note
+//               text_direction, Ctrl+B/I/S shortcuts.
 //
-// What this page does in M1:
-//   - Loads the note by UUID.
-//   - Shows an editable title in the AppBar (a TextField, not the standard
-//     AppBar title Text).
-//   - Shows a non-interactive body placeholder that describes the M2 plan.
-//   - Wires EditorController for debounced title autosave.
-//   - Force-flushes pending saves on back navigation.
+// Layout:
+//   - AppBar: editable title TextField + "Saved Xs ago" indicator + Done.
+//   - Body: RichTextEditor (toolbar + adaptive split/tab editor + preview).
+//   - Shortcuts widget wraps the body to intercept Ctrl+B/I/S.
+//
+// The editor controller is shared between the page and RichTextEditor via
+// Riverpod's family provider; the body TextEditingController lives on the
+// controller so it survives a layout rebuild (e.g., width change between
+// split view and tabbed view) without losing cursor position.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,8 +22,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/database/tables.dart';
 import '../../notes/providers/note_providers.dart';
+import '../../settings/providers/settings_providers.dart';
 import '../controllers/editor_controller.dart';
+import '../controllers/markdown_ops.dart';
 import '../providers/editor_providers.dart';
+import '../widgets/editor_toolbar.dart' show NoteTextDirection;
+import '../widgets/rich_text_editor.dart';
 
 class NoteEditorPage extends ConsumerStatefulWidget {
   final String noteUuid;
@@ -42,7 +45,7 @@ class _NoteEditorPageState extends ConsumerState<NoteEditorPage> {
   @override
   void dispose() {
     // Force-flush before the controller is torn down so a back-press during
-    // the 1500 ms debounce window still persists the title.
+    // the 1500 ms debounce window still persists the title and body.
     _controller?.flushPending();
     super.dispose();
   }
@@ -67,15 +70,21 @@ class _NoteEditorPageState extends ConsumerState<NoteEditorPage> {
             return _missingNoteScaffold(context);
           }
           if (!_seeded) {
-            // Seed once after the note loads; attachRef disables the listener
-            // during seeding so it does not look like a user edit.
+            // Seed once after the note loads; attachRef disables the listeners
+            // during seeding so the seed values do not look like user edits.
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted) return;
-              controller.attachRef(ref, initialTitle: note.title);
+              controller.attachRef(
+                ref,
+                initialTitle: note.title,
+                initialContent: note.content,
+                initialDirection:
+                    NoteTextDirection.fromWire(note.textDirection),
+              );
               setState(() => _seeded = true);
             });
           }
-          return _editorScaffold(context, controller, note);
+          return _editorScaffold(context, controller);
         },
         loading: () => const Scaffold(
           body: Center(child: CircularProgressIndicator()),
@@ -88,11 +97,7 @@ class _NoteEditorPageState extends ConsumerState<NoteEditorPage> {
     );
   }
 
-  Widget _editorScaffold(
-    BuildContext context,
-    EditorController controller,
-    Note note,
-  ) {
+  Widget _editorScaffold(BuildContext context, EditorController controller) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -107,14 +112,14 @@ class _NoteEditorPageState extends ConsumerState<NoteEditorPage> {
             ),
             style: theme.textTheme.titleLarge,
             textCapitalization: TextCapitalization.sentences,
-            textInputAction: TextInputAction.done,
+            textInputAction: TextInputAction.next,
             onSubmitted: (_) => controller.flushPending(),
           ),
         ),
         actions: [
           _SaveIndicator(controller: controller),
           IconButton(
-            tooltip: 'Done',
+            tooltip: 'Done (Ctrl+S)',
             icon: const Icon(Icons.check),
             onPressed: () async {
               await controller.flushPending();
@@ -123,8 +128,48 @@ class _NoteEditorPageState extends ConsumerState<NoteEditorPage> {
           ),
         ],
       ),
-      // Spec §13 M1: editor is a placeholder.
-      body: _PlaceholderBody(note: note),
+      body: AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) {
+          return Shortcuts(
+            shortcuts: editorShortcuts(),
+            child: Actions(
+              actions: {
+                BoldIntent: CallbackAction<BoldIntent>(
+                  onInvoke: (_) {
+                    // The toolbar's MarkdownOps instance lives inside
+                    // RichTextEditor; we cannot reach it from here without
+                    // plumbing it back up. Instead, the Shortcut fires the
+                    // toolbar's bold button via the controller's body
+                    // controller through a fresh MarkdownOps. This is cheap
+                    // to construct and avoids a long-lived callback.
+                    MarkdownOps(controller.bodyController).bold();
+                    return null;
+                  },
+                ),
+                ItalicIntent: CallbackAction<ItalicIntent>(
+                  onInvoke: (_) {
+                    MarkdownOps(controller.bodyController).italic();
+                    return null;
+                  },
+                ),
+                SaveIntent: CallbackAction<SaveIntent>(
+                  onInvoke: (_) async {
+                    await controller.flushPending();
+                    return null;
+                  },
+                ),
+              },
+              child: RichTextEditor(
+                bodyController: controller.bodyController,
+                direction: controller.direction,
+                onDirectionChanged: controller.setDirection,
+                defaultFontFamily: ref.watch(defaultEditorFontProvider).family,
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -187,50 +232,5 @@ class _SaveIndicator extends StatelessWidget {
     if (delta.inMinutes < 1) return '${delta.inSeconds}s ago';
     if (delta.inMinutes < 60) return '${delta.inMinutes}m ago';
     return '${delta.inHours}h ago';
-  }
-}
-
-class _PlaceholderBody extends StatelessWidget {
-  final Note note;
-
-  const _PlaceholderBody({required this.note});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.edit_note_outlined,
-              size: 64,
-              color: theme.colorScheme.outline,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Editor lands in M2',
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'The body of this note is intentionally empty for now.\n'
-              'M2 will swap in the Markdown-first editor '
-              '(flutter_markdown + TextField + a toolbar with bold/italic/'
-              'headings/lists/code/RTL toggle).\n\n'
-              'This note is already saved to the database with '
-              "content_format='${note.contentFormat}' and "
-              "text_direction='${note.textDirection}'.",
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

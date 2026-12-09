@@ -156,6 +156,19 @@ class NoteDao extends DatabaseAccessor<AppDatabase> with _$NoteDaoMixin {
     );
   }
 
+  /// Spec §13 M2: per-note text_direction toggle. The editor toolbar calls
+  /// this directly (no debounce — direction changes are discrete user
+  /// actions). Accepts the wire value ('auto' | 'ltr' | 'rtl') per spec §6.1.
+  Future<void> setTextDirection(String uuid, String direction) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await (update(notes)..where((n) => n.uuid.equals(uuid))).write(
+      NotesCompanion(
+        textDirection: Value(direction),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
   /// Soft delete. Spec §13 M1 + §10.1: sets `deleted_at`. The note's
   /// attachments cascade-delete via the table-level foreign-key constraint
   /// only when the row is hard-deleted; for soft delete the attachments stay.

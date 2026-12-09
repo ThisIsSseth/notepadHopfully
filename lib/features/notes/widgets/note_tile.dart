@@ -26,11 +26,14 @@ class NoteTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     // Spec §6.1: content_text is the plain-text extraction of body content.
-    // For M1 the body is empty, so the subtitle shows the updated_at time only.
-    // When M2 starts producing content, switch the subtitle to a one-line
-    // preview of content_text (maxLines: 1, ellipsis).
+    // M2 produces real content; show a one-line preview with the relative
+    // update time. If the body is empty, fall back to just the timestamp so
+    // new notes don't show an awkward leading separator.
     final updated = DateTime.fromMillisecondsSinceEpoch(note.updatedAt);
-    final subtitle = _formatRelative(updated);
+    final bodyPreview = note.contentText.trim();
+    final subtitle = bodyPreview.isEmpty
+        ? _formatRelative(updated)
+        : '$bodyPreview\n${_formatRelative(updated)}';
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -52,7 +55,13 @@ class NoteTile extends StatelessWidget {
             fontWeight: note.pinned ? FontWeight.w600 : FontWeight.w400,
           ),
         ),
-        subtitle: Text(subtitle, style: theme.textTheme.bodySmall),
+        subtitle: Text(
+          subtitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall,
+        ),
+        isThreeLine: bodyPreview.isNotEmpty,
         trailing: PopupMenuButton<_NoteAction>(
           tooltip: 'Note actions',
           onSelected: (action) {
